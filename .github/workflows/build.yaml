@@ -484,15 +484,34 @@ jobs:
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "ShonenX-windows-portable.zip" -Force
 
       - name: Build installer (InnoBundle)
+        shell: bash
         run: dart run inno_bundle --release --no-app
+
+      - name: Stage Windows installer for release
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          exes=(build/windows/x64/installer/Release/*.exe)
+          if [ "${#exes[@]}" -eq 0 ]; then
+            echo "inno_bundle did not produce an installer .exe" >&2
+            exit 1
+          fi
+          # Copy to the repo root so upload-artifact stores the installer at
+          # the artifact root. Mixing a nested path with a root-level path
+          # makes upload-artifact keep the nested directory inside the
+          # artifact, which then hides the .exe from the release glob.
+          cp "${exes[0]}" ShonenX-windows-installer.exe
+          ls -lh ShonenX-windows-installer.exe
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
           path: |
-            build/windows/x64/installer/Release/*.exe
+            ShonenX-windows-installer.exe
             ShonenX-windows-portable.zip
+          if-no-files-found: error
 
   build-macos:
     if: github.event.inputs.build_macos == 'true'
@@ -787,7 +806,9 @@ jobs:
 
       - name: List release artifacts
         shell: bash
-        run: ls -lh release-artifacts
+        run: |
+          ls -lhR release-artifacts
+          find release-artifacts -type f -name '*.exe' -print
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -795,7 +816,11 @@ jobs:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: ${{ steps.tag.outputs.tag }}
           body_path: release_notes.md
-          files: release-artifacts/*
+          # Recursive glob so artifacts that keep their build directory
+          # structure (e.g. the Windows installer) are not skipped.
+          files: |
+            release-artifacts/*
+            release-artifacts/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
