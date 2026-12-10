@@ -25,6 +25,10 @@ on:
         description: 'Build Android APKs'
         type: boolean
         default: true
+      android_arm64_only:
+        description: 'Android: build only arm64-v8a APK (much faster; covers 98%+ of devices)'
+        type: boolean
+        default: false
       build_linux:
         description: 'Build Linux Zip, AppImage & Flatpak'
         type: boolean
@@ -111,30 +115,64 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: 'gradle'
+
+      - name: Setup Gradle & cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Tune Gradle for CI
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<EOF
+          org.gradle.caching=true
+          org.gradle.parallel=true
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError
+          org.gradle.workers.max=4
+          EOF
 
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ github.event.inputs.flutter_version }}
           cache: true
+          cache-key: flutter-android-${{ github.event.inputs.flutter_version }}
 
       - name: Setup Rust toolchain
-        run: |
-          rustup update stable
-          rustup default stable
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-
-      - uses: Swatinem/rust-cache@v2
+        uses: dtolnay/rust-toolchain@stable
         with:
-          key: android-rust
+          targets: ${{ github.event.inputs.android_arm64_only == 'true' && 'aarch64-linux-android' || 'aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android' }}
 
-      - name: Cache Pub dependencies
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.7
+
+      - name: Configure sccache
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/sccache"
+          echo "RUSTC_WRAPPER=$(command -v sccache)" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=${{ runner.temp }}/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=1G" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
+      - name: Cache sccache & Cargo registry
         uses: actions/cache@v4
         with:
-          path: ~/.pub-cache
-          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          path: |
+            ${{ runner.temp }}/sccache
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: android-sccache-${{ hashFiles('**/Cargo.lock', '**/pubspec.lock') }}
           restore-keys: |
-            ${{ runner.os }}-pub-
+            android-sccache-
+
+      - name: Cache Pub & native hooks
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            .dart_tool/hooks_runner/shared
+          key: android-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            android-pub-
 
       - name: Decode keystore
         run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
@@ -170,11 +208,23 @@ jobs:
           if [ "${{ github.event.inputs.upgrade_dependencies }}" == 'true' ]; then
             flutter pub upgrade
           else
-            flutter pub get
+            flutter pub get --offline || flutter pub get
           fi
 
       - name: Build APKs
-        run: flutter build apk --release --split-per-abi --dart-define-from-file=keys.json
+        shell: bash
+        run: |
+          if [ "${{ github.event.inputs.android_arm64_only }}" == 'true' ]; then
+            flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=keys.json
+          else
+            flutter build apk --release --split-per-abi --dart-define-from-file=keys.json
+          fi
+
+      - name: Stop sccache & show stats
+        if: always()
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
 
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
@@ -189,7 +239,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libstdc++-13-dev \
             libsecret-1-dev libwebkit2gtk-4.1-dev \
@@ -235,18 +285,47 @@ jobs:
         with:
           flutter-version: ${{ github.event.inputs.flutter_version }}
           cache: true
+          cache-key: flutter-linux-${{ github.event.inputs.flutter_version }}
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: linux-rust
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.7
 
-      - name: Cache Pub dependencies
+      - name: Configure sccache
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/sccache"
+          echo "RUSTC_WRAPPER=$(command -v sccache)" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=${{ runner.temp }}/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=1G" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
+      - name: Cache sccache & Cargo registry
         uses: actions/cache@v4
         with:
-          path: ~/.pub-cache
-          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          path: |
+            ${{ runner.temp }}/sccache
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: linux-sccache-${{ hashFiles('**/Cargo.lock', '**/pubspec.lock') }}
           restore-keys: |
-            ${{ runner.os }}-pub-
+            linux-sccache-
+
+      - name: Cache Pub & native hooks
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            .dart_tool/hooks_runner/shared
+          key: linux-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            linux-pub-
+
+      - name: Cache Flatpak GNOME 47 runtime & SDK
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/flatpak
+          key: linux-flatpak-gnome-47
 
       - name: Create env file
         run: |
@@ -276,17 +355,23 @@ jobs:
           if [ "${{ github.event.inputs.upgrade_dependencies }}" == 'true' ]; then
             flutter pub upgrade
           else
-            flutter pub get
+            flutter pub get --offline || flutter pub get
           fi
 
       - name: Build Linux app release bundle
-        run: flutter build linux --release --dart-define-from-file=keys.json -v
+        run: flutter build linux --release --dart-define-from-file=keys.json
+
+      - name: Stop sccache & show stats
+        if: always()
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
 
       - name: Create Linux Portable Zip
         shell: bash
         run: |
           cd build/linux/x64/release/bundle
-          zip -r ../../../../../ShonenX-linux-portable.zip .
+          zip -qr ../../../../../ShonenX-linux-portable.zip .
 
       - name: Build AppImage
         shell: bash
@@ -386,6 +471,15 @@ jobs:
     if: github.event.inputs.build_windows == 'true'
     runs-on: windows-latest
     steps:
+      - name: Exclude build & cache dirs from Windows Defender
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath "${{ github.workspace }}", "${{ runner.temp }}", "$env:USERPROFILE\.cargo", "$env:LOCALAPPDATA\Pub\Cache"
+          } catch {
+            Write-Host "Skipping Defender exclusions: $_"
+          }
+
       - name: Checkout official ShonenX source
         uses: actions/checkout@v4
         with:
@@ -421,23 +515,44 @@ jobs:
         with:
           flutter-version: ${{ github.event.inputs.flutter_version }}
           cache: true
+          cache-key: flutter-windows-${{ github.event.inputs.flutter_version }}
 
       - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.7
+
+      - name: Configure sccache
+        shell: bash
         run: |
-          rustup update stable
-          rustup default stable
+          mkdir -p "${{ runner.temp }}/sccache"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=${{ runner.temp }}/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=1G" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: windows-rust
-
-      - name: Cache Pub dependencies
+      - name: Cache sccache & Cargo registry
         uses: actions/cache@v4
         with:
-          path: ~\AppData\Local\Pub\Cache
-          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          path: |
+            ${{ runner.temp }}/sccache
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: windows-sccache-${{ hashFiles('**/Cargo.lock', '**/pubspec.lock') }}
           restore-keys: |
-            ${{ runner.os }}-pub-
+            windows-sccache-
+
+      - name: Cache Pub & native hooks
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\Pub\Cache
+            .dart_tool/hooks_runner/shared
+          key: windows-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            windows-pub-
 
       - name: Enable Windows config
         run: flutter config --enable-windows-desktop
@@ -465,7 +580,7 @@ jobs:
           if [ "${{ github.event.inputs.upgrade_dependencies }}" == 'true' ]; then
             flutter pub upgrade
           else
-            flutter pub get
+            flutter pub get --offline || flutter pub get
           fi
 
       - name: Pre-seed media_kit Windows native bundle
@@ -475,6 +590,10 @@ jobs:
           CHECKSUM=bb6ce9e53c083002fad640011632aef96167cb1d4fffcfe4ed79acbc153bb497
           URL=https://github.com/Predidit/libmpv-win32-video-cmake/releases/download/202611230430/mpv-dev-x86_64-20261123-git-1eb941f.7z
           CACHE=".dart_tool/hooks_runner/shared/media_kit/build/prebuilt/$CHECKSUM"
+          if [ -f "$CACHE/extracted.json" ]; then
+            echo "media_kit Windows native bundle already restored from cache."
+            exit 0
+          fi
           mkdir -p "$CACHE/files"
           curl -fsSL "$URL" -o "$CACHE/archive.7z"
           ACTUAL=$(sha256sum "$CACHE/archive.7z" | cut -d' ' -f1)
@@ -506,6 +625,13 @@ jobs:
             flutter build windows --release --dart-define-from-file=keys.json
           }
 
+      - name: Stop sccache & show stats
+        if: always()
+        shell: bash
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
+
       - name: Dump native asset hook errors on failure
         if: failure()
         shell: bash
@@ -514,9 +640,10 @@ jobs:
           find .dart_tool/hooks_runner -type f \( -name 'stderr.txt' -o -name 'stdout.txt' \) -print -exec cat {} \; 2>/dev/null || true
 
       - name: Create Windows Portable Zip
-        shell: pwsh
+        shell: bash
         run: |
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "ShonenX-windows-portable.zip" -Force
+          SEVENZ=$(command -v 7z || echo "/c/Program Files/7-Zip/7z.exe")
+          "$SEVENZ" a -tzip -mx=5 ShonenX-windows-portable.zip ./build/windows/x64/runner/Release/*
 
       - name: Build installer (InnoBundle)
         shell: bash
@@ -532,10 +659,6 @@ jobs:
             echo "inno_bundle did not produce an installer .exe" >&2
             exit 1
           fi
-          # Copy to the repo root so upload-artifact stores the installer at
-          # the artifact root. Mixing a nested path with a root-level path
-          # makes upload-artifact keep the nested directory inside the
-          # artifact, which then hides the .exe from the release glob.
           cp "${exes[0]}" ShonenX-windows-installer.exe
           ls -lh ShonenX-windows-installer.exe
 
@@ -551,6 +674,8 @@ jobs:
   build-macos:
     if: github.event.inputs.build_macos == 'true'
     runs-on: macos-latest
+    env:
+      COCOAPODS_DISABLE_STATS: true
     steps:
       - name: Checkout official ShonenX source
         uses: actions/checkout@v4
@@ -587,25 +712,46 @@ jobs:
         with:
           flutter-version: ${{ github.event.inputs.flutter_version }}
           cache: true
+          cache-key: flutter-macos-${{ github.event.inputs.flutter_version }}
 
       - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.7
+
+      - name: Configure sccache
+        shell: bash
         run: |
-          rustup update stable
-          rustup default stable
+          mkdir -p "${{ runner.temp }}/sccache"
+          echo "RUSTC_WRAPPER=$(command -v sccache)" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=${{ runner.temp }}/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=1G" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Cache sccache & Cargo registry
+        uses: actions/cache@v4
         with:
-          key: macos-rust
+          path: |
+            ${{ runner.temp }}/sccache
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: macos-sccache-${{ hashFiles('**/Cargo.lock', '**/pubspec.lock') }}
+          restore-keys: |
+            macos-sccache-
 
-      - name: Cache Pub & CocoaPods
+      - name: Cache Pub, CocoaPods & native hooks
         uses: actions/cache@v4
         with:
           path: |
             ~/.pub-cache
             ~/Library/Caches/CocoaPods
-          key: ${{ runner.os }}-deps-${{ hashFiles('**/pubspec.lock', '**/Podfile.lock') }}
+            ~/.cocoapods/repos
+            .dart_tool/hooks_runner/shared
+          key: macos-deps-${{ hashFiles('**/pubspec.lock', 'macos/Podfile.lock') }}
           restore-keys: |
-            ${{ runner.os }}-deps-
+            macos-deps-
 
       - name: Enable macOS config
         run: flutter config --enable-macos-desktop
@@ -632,11 +778,17 @@ jobs:
           if [ "${{ github.event.inputs.upgrade_dependencies }}" == 'true' ]; then
             flutter pub upgrade
           else
-            flutter pub get
+            flutter pub get --offline || flutter pub get
           fi
 
       - name: Build macOS app
         run: flutter build macos --release --dart-define-from-file=keys.json
+
+      - name: Stop sccache & show stats
+        if: always()
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
 
       - name: Package macOS App
         run: |
@@ -652,6 +804,8 @@ jobs:
   build-ios:
     if: github.event.inputs.build_ios == 'true'
     runs-on: macos-latest
+    env:
+      COCOAPODS_DISABLE_STATS: true
     steps:
       - name: Checkout official ShonenX source
         uses: actions/checkout@v4
@@ -688,26 +842,48 @@ jobs:
         with:
           flutter-version: ${{ github.event.inputs.flutter_version }}
           cache: true
+          cache-key: flutter-ios-${{ github.event.inputs.flutter_version }}
 
       - name: Setup Rust toolchain
-        run: |
-          rustup update stable
-          rustup default stable
-          rustup target add aarch64-apple-ios
-
-      - uses: Swatinem/rust-cache@v2
+        uses: dtolnay/rust-toolchain@stable
         with:
-          key: ios-rust
+          targets: aarch64-apple-ios
 
-      - name: Cache Pub & CocoaPods
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.7
+
+      - name: Configure sccache
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/sccache"
+          echo "RUSTC_WRAPPER=$(command -v sccache)" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=${{ runner.temp }}/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=1G" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
+      - name: Cache sccache & Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/sccache
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+          key: ios-sccache-${{ hashFiles('**/Cargo.lock', '**/pubspec.lock') }}
+          restore-keys: |
+            ios-sccache-
+
+      - name: Cache Pub, CocoaPods & native hooks
         uses: actions/cache@v4
         with:
           path: |
             ~/.pub-cache
             ~/Library/Caches/CocoaPods
-          key: ${{ runner.os }}-deps-${{ hashFiles('**/pubspec.lock', '**/Podfile.lock') }}
+            ~/.cocoapods/repos
+            .dart_tool/hooks_runner/shared
+          key: ios-deps-${{ hashFiles('**/pubspec.lock', 'ios/Podfile.lock') }}
           restore-keys: |
-            ${{ runner.os }}-deps-
+            ios-deps-
 
       - name: Create env file
         run: |
@@ -731,11 +907,17 @@ jobs:
           if [ "${{ github.event.inputs.upgrade_dependencies }}" == 'true' ]; then
             flutter pub upgrade
           else
-            flutter pub get
+            flutter pub get --offline || flutter pub get
           fi
 
       - name: Build iOS App (No Codesign)
         run: flutter build ios --release --no-codesign --dart-define-from-file=keys.json
+
+      - name: Stop sccache & show stats
+        if: always()
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
 
       - name: Package Unsigned IPA
         run: |
@@ -851,8 +1033,6 @@ jobs:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: ${{ steps.tag.outputs.tag }}
           body_path: release_notes.md
-          # Recursive glob so artifacts that keep their build directory
-          # structure (e.g. the Windows installer) are not skipped.
           files: |
             release-artifacts/*
             release-artifacts/**/*
