@@ -417,6 +417,12 @@ jobs:
           fi
           sed -i -e "s/^version: .*/version: $CLEAN_VER/g" pubspec.yaml
 
+      - name: Install unzip
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:ProgramData\chocolatey\bin"
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ github.event.inputs.flutter_version }}
