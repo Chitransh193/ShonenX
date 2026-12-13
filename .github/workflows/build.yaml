@@ -97,6 +97,17 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
             -o "${OVERRIDE_FILE}"
 
+      - name: Clone inbuilt sources
+        shell: bash
+        run: |
+          # The upstream repo no longer tracks inbuilt_sources as a submodule,
+          # so clone the private sources explicitly instead of relying on
+          # recursive submodule initialization.
+          rm -rf lib/source_engine/inbuilt_sources
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.SUBMODULE_PAT }}@github.com/roshancodespace/shonenx-sources.git" \
+            lib/source_engine/inbuilt_sources
+
       - name: Override pubspec.yaml version
         if: github.event.inputs.release_tag != ''
         shell: bash
@@ -221,6 +232,17 @@ jobs:
             -H "Accept: application/vnd.github.raw+json" \
             "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
             -o "${OVERRIDE_FILE}"
+
+      - name: Clone inbuilt sources
+        shell: bash
+        run: |
+          # The upstream repo no longer tracks inbuilt_sources as a submodule,
+          # so clone the private sources explicitly instead of relying on
+          # recursive submodule initialization.
+          rm -rf lib/source_engine/inbuilt_sources
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.SUBMODULE_PAT }}@github.com/roshancodespace/shonenx-sources.git" \
+            lib/source_engine/inbuilt_sources
 
       - name: Override pubspec.yaml version
         if: github.event.inputs.release_tag != ''
@@ -356,6 +378,17 @@ jobs:
             -H "Accept: application/vnd.github.raw+json" \
             "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
             -o "${OVERRIDE_FILE}"
+
+      - name: Clone inbuilt sources
+        shell: bash
+        run: |
+          # The upstream repo no longer tracks inbuilt_sources as a submodule,
+          # so clone the private sources explicitly instead of relying on
+          # recursive submodule initialization.
+          rm -rf lib/source_engine/inbuilt_sources
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.SUBMODULE_PAT }}@github.com/roshancodespace/shonenx-sources.git" \
+            lib/source_engine/inbuilt_sources
 
       - name: Override pubspec.yaml version
         if: github.event.inputs.release_tag != ''
@@ -552,6 +585,17 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
             -o "${OVERRIDE_FILE}"
 
+      - name: Clone inbuilt sources
+        shell: bash
+        run: |
+          # The upstream repo no longer tracks inbuilt_sources as a submodule,
+          # so clone the private sources explicitly instead of relying on
+          # recursive submodule initialization.
+          rm -rf lib/source_engine/inbuilt_sources
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.SUBMODULE_PAT }}@github.com/roshancodespace/shonenx-sources.git" \
+            lib/source_engine/inbuilt_sources
+
       - name: Override pubspec.yaml version
         if: github.event.inputs.release_tag != ''
         shell: bash
@@ -724,6 +768,17 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
             -o "${OVERRIDE_FILE}"
 
+      - name: Clone inbuilt sources
+        shell: bash
+        run: |
+          # The upstream repo no longer tracks inbuilt_sources as a submodule,
+          # so clone the private sources explicitly instead of relying on
+          # recursive submodule initialization.
+          rm -rf lib/source_engine/inbuilt_sources
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.SUBMODULE_PAT }}@github.com/roshancodespace/shonenx-sources.git" \
+            lib/source_engine/inbuilt_sources
+
       - name: Override pubspec.yaml version
         if: github.event.inputs.release_tag != ''
         shell: bash
@@ -824,6 +879,17 @@ jobs:
             -H "Accept: application/vnd.github.raw+json" \
             "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
             -o "${OVERRIDE_FILE}"
+
+      - name: Clone inbuilt sources
+        shell: bash
+        run: |
+          # The upstream repo no longer tracks inbuilt_sources as a submodule,
+          # so clone the private sources explicitly instead of relying on
+          # recursive submodule initialization.
+          rm -rf lib/source_engine/inbuilt_sources
+          git clone --depth 1 \
+            "https://x-access-token:${{ secrets.SUBMODULE_PAT }}@github.com/roshancodespace/shonenx-sources.git" \
+            lib/source_engine/inbuilt_sources
 
       - name: Override pubspec.yaml version
         if: github.event.inputs.release_tag != ''
