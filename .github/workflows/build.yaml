@@ -26,7 +26,11 @@ on:
         type: boolean
         default: true
       build_linux:
-        description: 'Build Linux Zip, AppImage & Flatpak'
+        description: 'Build Linux Zip & Flatpak'
+        type: boolean
+        default: true
+      build_appimage:
+        description: 'Build Linux AppImage'
         type: boolean
         default: true
       build_windows:
@@ -288,78 +292,6 @@ jobs:
           cd build/linux/x64/release/bundle
           zip -r ../../../../../ShonenX-linux-portable.zip .
 
-      - name: Build AppImage
-        shell: bash
-        run: |
-          BUNDLE_DIR="build/linux/x64/release/bundle"
-          APPDIR="AppDir"
-          EXE_PATH=$(find $BUNDLE_DIR -maxdepth 1 -type f -executable -not -name "*.so" | head -n 1)
-          EXE_NAME=$(basename "$EXE_PATH")
-
-          rm -rf $APPDIR
-          mkdir -p $APPDIR
-          cp -r $BUNDLE_DIR/* $APPDIR/
-
-          cat << EOF > $APPDIR/$EXE_NAME.desktop
-          [Desktop Entry]
-          Version=1.0
-          Name=ShonenX
-          Exec=$EXE_NAME
-          Icon=$EXE_NAME
-          Type=Application
-          Terminal=false
-          Categories=AudioVideo;Video;
-          EOF
-
-          if [ -f "linux/application_icon.png" ]; then
-            cp linux/application_icon.png $APPDIR/$EXE_NAME.png
-          elif [ -n "$(find linux -name "*.png" | head -n 1)" ]; then
-            cp $(find linux -name "*.png" | head -n 1) $APPDIR/$EXE_NAME.png
-          else
-            echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" | base64 -d > $APPDIR/$EXE_NAME.png
-          fi
-
-          curl -sLO https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          chmod +x linuxdeploy-x86_64.AppImage
-          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
-            --appdir $APPDIR \
-            --deploy-deps-only=$APPDIR/$EXE_NAME \
-            --deploy-deps-only=$APPDIR/lib
-
-          cat << EOF > $APPDIR/AppRun
-          #!/bin/sh
-          HERE="\$(dirname "\$(readlink -f "\${0}")")"
-          export LD_LIBRARY_PATH="\${HERE}/lib:\${HERE}/usr/lib:\${LD_LIBRARY_PATH}"
-
-          if [ -z "\${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ] && [ -z "\${__GLX_VENDOR_LIBRARY_NAME:-}" ] && [ -z "\${DRI_PRIME:-}" ]; then
-            DEFAULT_DRIVER="\$(basename "\$(readlink -f /sys/class/drm/renderD128/device/driver 2>/dev/null)" 2>/dev/null)"
-            MESA_EGL=/usr/share/glvnd/egl_vendor.d/50_mesa.json
-            NV_EGL=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
-            if [ -n "\$DEFAULT_DRIVER" ]; then
-              if [ "\$DEFAULT_DRIVER" != "nvidia" ] && [ -f "\$MESA_EGL" ]; then
-                export __EGL_VENDOR_LIBRARY_FILENAMES="\$MESA_EGL"
-              elif [ "\$DEFAULT_DRIVER" = "nvidia" ] && [ -f "\$NV_EGL" ]; then
-                export __EGL_VENDOR_LIBRARY_FILENAMES="\$NV_EGL"
-              fi
-            fi
-          fi
-
-          exec "\${HERE}/$EXE_NAME" "\$@"
-          EOF
-          chmod +x $APPDIR/AppRun
-
-          curl -sLO https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool-x86_64.AppImage
-          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run $APPDIR ShonenX-x86_64.AppImage
-
-          rm -rf squashfs-root
-          ./ShonenX-x86_64.AppImage --appimage-extract >/dev/null
-          if LD_LIBRARY_PATH="squashfs-root/lib:squashfs-root/usr/lib" ldd "squashfs-root/$EXE_NAME" squashfs-root/lib/*.so | grep -q "not found"; then
-            LD_LIBRARY_PATH="squashfs-root/lib:squashfs-root/usr/lib" ldd "squashfs-root/$EXE_NAME" squashfs-root/lib/*.so | grep "not found"
-            exit 1
-          fi
-          rm -rf squashfs-root
-
       - name: Build Flatpak
         shell: bash
         run: |
@@ -379,8 +311,224 @@ jobs:
           name: linux-bundle
           path: |
             ShonenX-linux-portable.zip
-            ShonenX-x86_64.AppImage
             ShonenX-linux-x86_64.flatpak
+
+  build-appimage:
+    if: github.event.inputs.build_appimage == 'true'
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install Ubuntu 22.04 build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y \
+            build-essential ca-certificates clang cmake curl git jq libclang-dev \
+            meson ninja-build pkg-config unzip xz-utils \
+            libgtk-3-dev libepoxy-dev liblzma-dev libsecret-1-dev \
+            libwebkit2gtk-4.1-dev libasound2-dev libssl-dev \
+            libass-dev libavcodec-dev libavfilter-dev libavformat-dev \
+            libavutil-dev libswresample-dev libswscale-dev libpulse-dev \
+            libdrm-dev libegl-dev libva-dev libvdpau-dev \
+            desktop-file-utils file patchelf
+
+      - name: Checkout official ShonenX source
+        uses: actions/checkout@v4
+        with:
+          repository: roshancodespace/ShonenX
+          ref: ${{ github.event.inputs.source_ref }}
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_PAT }}
+
+      - name: Trust the mounted checkout in the AppImage container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Apply inbuilt sources override
+        shell: bash
+        run: |
+          OVERRIDE_FILE="lib/source_engine/providers/inbuilt_sources_provider.dart"
+          curl -fsSL \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github.raw+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/${OVERRIDE_FILE}?ref=${{ github.sha }}" \
+            -o "${OVERRIDE_FILE}"
+
+      - name: Override pubspec.yaml version
+        if: github.event.inputs.release_tag != ''
+        shell: bash
+        run: |
+          CLEAN_VER="${{ github.event.inputs.release_tag }}"
+          CLEAN_VER="${CLEAN_VER#v}"
+          EXISTING_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          if [[ "$EXISTING_VER" == *"+"* ]] && [[ "$CLEAN_VER" != *"+"* ]]; then
+            BUILD_NUM="+${EXISTING_VER#*+}"
+            CLEAN_VER="${CLEAN_VER}${BUILD_NUM}"
+          fi
+          sed -i -e "s/^version: .*/version: $CLEAN_VER/g" pubspec.yaml
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ github.event.inputs.flutter_version }}
+
+      - name: Trust the Flutter SDK in the AppImage container
+        run: |
+          flutter_bin=$(readlink -f "$(command -v flutter)")
+          flutter_sdk=$(dirname "$(dirname "$flutter_bin")")
+          git config --global --add safe.directory "$flutter_sdk"
+
+      - name: Create env file
+        run: |
+          cat > keys.json <<EOF
+          {
+            "ANILIST_CLIENT_ID": "${{ secrets.ANILIST_CLIENT_ID }}",
+            "ANILIST_CLIENT_SECRET": "${{ secrets.ANILIST_CLIENT_SECRET }}",
+            "MAL_CLIENT_ID": "${{ secrets.MAL_CLIENT_ID }}",
+            "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
+            "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
+            "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
+            "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
+            "RELEASE_REPO": "Chitransh193/ShonenX"
+          }
+          EOF
+
+      - name: Enable Linux config
+        run: flutter config --enable-linux-desktop
+
+      - name: Clean stale build directory
+        run: rm -rf build
+
+      - name: Resolve Dependencies
+        shell: bash
+        run: |
+          if [ "${{ github.event.inputs.upgrade_dependencies }}" == 'true' ]; then
+            flutter pub upgrade
+          else
+            flutter pub get
+          fi
+
+      - name: Build Linux app
+        run: flutter build linux --release --dart-define-from-file=keys.json -v
+
+      - name: Rebuild bundled Isar and libmpv for Ubuntu 22.04
+        run: |
+          BUNDLE_LIB="$PWD/build/linux/x64/release/bundle/lib"
+
+          ISAR_VERSION=$(awk '$1 == "isar_community_flutter_libs:" {print $2}' pubspec.yaml)
+          git clone --depth 1 --branch "$ISAR_VERSION" \
+            https://github.com/isar-community/isar-community.git "$RUNNER_TEMP/isar"
+          ISAR_VERSION="$ISAR_VERSION" cargo build --release \
+            --manifest-path "$RUNNER_TEMP/isar/Cargo.toml" -p isar
+          install -m 755 "$RUNNER_TEMP/isar/target/release/libisar.so" "$BUNDLE_LIB/libisar.so"
+
+          # mpv 0.35.1 provides libmpv.so.2 and builds against Jammy's FFmpeg.
+          git clone --depth 1 --branch v0.35.1 \
+            https://github.com/mpv-player/mpv.git "$RUNNER_TEMP/mpv"
+          meson setup "$RUNNER_TEMP/mpv/build" "$RUNNER_TEMP/mpv" \
+            --buildtype=release -Dlibmpv=true -Dcplayer=false -Dplain-gl=enabled
+          meson compile -C "$RUNNER_TEMP/mpv/build"
+          install -m 755 "$RUNNER_TEMP/mpv/build/libmpv.so.2" "$BUNDLE_LIB/libmpv.so.2"
+
+      - name: Create Linux AppImage
+        run: |
+          BUNDLE_DIR="build/linux/x64/release/bundle"
+          APPDIR="AppDir"
+
+          EXE_PATH=$(find $BUNDLE_DIR -maxdepth 1 -type f -executable -not -name "*.so")
+          EXE_NAME=$(basename "$EXE_PATH")
+          echo "Found executable: $EXE_NAME"
+
+          rm -rf $APPDIR
+          mkdir -p $APPDIR
+          cp -r $BUNDLE_DIR/* $APPDIR/
+
+          cat << EOF > $APPDIR/$EXE_NAME.desktop
+          [Desktop Entry]
+          Version=1.0
+          Name=ShonenX
+          Exec=$EXE_NAME
+          Icon=$EXE_NAME
+          Type=Application
+          Terminal=false
+          Categories=AudioVideo;Video;
+          EOF
+
+          if [ -f "linux/application_icon.png" ]; then
+            cp linux/application_icon.png $APPDIR/$EXE_NAME.png
+          else
+            echo "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" | base64 -d > $APPDIR/$EXE_NAME.png
+          fi
+
+          curl -fsSLO https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir $APPDIR \
+            --deploy-deps-only=$APPDIR/$EXE_NAME \
+            --deploy-deps-only=$APPDIR/lib
+
+          cat << EOF > $APPDIR/AppRun
+          #!/bin/sh
+          HERE="\$(dirname "\$(readlink -f "\${0}")")"
+          export LD_LIBRARY_PATH="\${HERE}/lib:\${HERE}/usr/lib:\${LD_LIBRARY_PATH}"
+          # Keep GCC-built plugins on one unwinder when Flutter exports its own.
+          export LD_PRELOAD="libgcc_s.so.1\${LD_PRELOAD:+:\${LD_PRELOAD}}"
+
+          if [ -z "\${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ] && [ -z "\${__GLX_VENDOR_LIBRARY_NAME:-}" ] && [ -z "\${DRI_PRIME:-}" ]; then
+            DEFAULT_DRIVER="\$(basename "\$(readlink -f /sys/class/drm/renderD128/device/driver 2>/dev/null)" 2>/dev/null)"
+            MESA_EGL=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+            NV_EGL=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+            if [ -n "\$DEFAULT_DRIVER" ]; then
+              if [ "\$DEFAULT_DRIVER" != "nvidia" ] && [ -f "\$MESA_EGL" ]; then
+                export __EGL_VENDOR_LIBRARY_FILENAMES="\$MESA_EGL"
+              elif [ "\$DEFAULT_DRIVER" = "nvidia" ] && [ -f "\$NV_EGL" ]; then
+                export __EGL_VENDOR_LIBRARY_FILENAMES="\$NV_EGL"
+              fi
+            fi
+          fi
+
+          exec "\${HERE}/$EXE_NAME" "\$@"
+          EOF
+          chmod +x $APPDIR/AppRun
+
+          curl -fsSLO https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool-x86_64.AppImage
+
+          UPDATE_INFO="gh-releases-zsync|${GITHUB_REPOSITORY%/*}|${GITHUB_REPOSITORY#*/}|latest|ShonenX-x86_64.AppImage.zsync"
+          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run \
+            -u "$UPDATE_INFO" "$APPDIR" ShonenX-x86_64.AppImage
+
+          test "$(./ShonenX-x86_64.AppImage --appimage-updateinformation)" = "$UPDATE_INFO"
+          test -s ShonenX-x86_64.AppImage.zsync
+
+      - name: Verify AppImage library compatibility on Ubuntu 22.04
+        run: |
+          ./ShonenX-x86_64.AppImage --appimage-extract >/dev/null
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/lib:$PWD/squashfs-root/usr/lib"
+          mapfile -d '' -t libraries < <(
+            find squashfs-root/lib squashfs-root/usr/lib -type f -name '*.so*' -print0
+          )
+          if ! ldd squashfs-root/shonenx "${libraries[@]}" > appimage-ldd.log 2>&1 || \
+            grep -qF 'not found' appimage-ldd.log; then
+            cat appimage-ldd.log
+            exit 1
+          fi
+
+      - name: Upload AppImage Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: |
+            ShonenX-x86_64.AppImage
+            ShonenX-x86_64.AppImage.zsync
+          if-no-files-found: error
 
   build-windows:
     if: github.event.inputs.build_windows == 'true'
@@ -756,11 +904,12 @@ jobs:
           path: ShonenX-ios-unsigned.ipa
 
   create-release:
-    needs: [start_building, build-android, build-linux, build-windows, build-macos, build-ios]
+    needs: [start_building, build-android, build-linux, build-appimage, build-windows, build-macos, build-ios]
     if: >-
       always() &&
       (needs.build-android.result == 'success' ||
        needs.build-linux.result == 'success' ||
+       needs.build-appimage.result == 'success' ||
        needs.build-windows.result == 'success' ||
        needs.build-macos.result == 'success' ||
        needs.build-ios.result == 'success')
