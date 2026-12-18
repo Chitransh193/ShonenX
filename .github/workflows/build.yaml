@@ -1128,9 +1128,7 @@ jobs:
           body_path: release_notes.md
           # Recursive glob so artifacts that keep their build directory
           # structure (e.g. the Windows installer) are not skipped.
-          files: |
-            release-artifacts/*
-            release-artifacts/**/*
+          files: release-artifacts/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
