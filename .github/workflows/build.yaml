@@ -173,6 +173,8 @@ jobs:
             "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
             "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
             "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "MANGABAKA_CLIENT_ID": "${{ secrets.MANGABAKA_CLIENT_ID }}",
+            "MANGABAKA_CLIENT_SECRET": "${{ secrets.MANGABAKA_CLIENT_SECRET }}",
             "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
             "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
             "RELEASE_REPO": "Chitransh193/ShonenX"
@@ -341,6 +343,8 @@ jobs:
             "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
             "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
             "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "MANGABAKA_CLIENT_ID": "${{ secrets.MANGABAKA_CLIENT_ID }}",
+            "MANGABAKA_CLIENT_SECRET": "${{ secrets.MANGABAKA_CLIENT_SECRET }}",
             "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
             "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
             "RELEASE_REPO": "Chitransh193/ShonenX"
@@ -483,6 +487,8 @@ jobs:
             "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
             "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
             "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "MANGABAKA_CLIENT_ID": "${{ secrets.MANGABAKA_CLIENT_ID }}",
+            "MANGABAKA_CLIENT_SECRET": "${{ secrets.MANGABAKA_CLIENT_SECRET }}",
             "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
             "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
             "RELEASE_REPO": "Chitransh193/ShonenX"
@@ -708,6 +714,8 @@ jobs:
             "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
             "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
             "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "MANGABAKA_CLIENT_ID": "${{ secrets.MANGABAKA_CLIENT_ID }}",
+            "MANGABAKA_CLIENT_SECRET": "${{ secrets.MANGABAKA_CLIENT_SECRET }}",
             "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
             "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
             "RELEASE_REPO": "Chitransh193/ShonenX"
@@ -886,6 +894,8 @@ jobs:
             "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
             "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
             "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "MANGABAKA_CLIENT_ID": "${{ secrets.MANGABAKA_CLIENT_ID }}",
+            "MANGABAKA_CLIENT_SECRET": "${{ secrets.MANGABAKA_CLIENT_SECRET }}",
             "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
             "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
             "RELEASE_REPO": "Chitransh193/ShonenX"
@@ -996,6 +1006,8 @@ jobs:
             "MAL_CLIENT_SECRET": "${{ secrets.MAL_CLIENT_SECRET }}",
             "SIMKL_CLIENT_ID": "${{ secrets.SIMKL_CLIENT_ID }}",
             "SIMKL_CLIENT_SECRET": "${{ secrets.SIMKL_CLIENT_SECRET }}",
+            "MANGABAKA_CLIENT_ID": "${{ secrets.MANGABAKA_CLIENT_ID }}",
+            "MANGABAKA_CLIENT_SECRET": "${{ secrets.MANGABAKA_CLIENT_SECRET }}",
             "COMMENTUM_API_URL": "${{ secrets.COMMENTUM_API_URL }}",
             "TRAKT_CLIENT_ID": "${{ secrets.TRAKT_CLIENT_ID }}",
             "RELEASE_REPO": "Chitransh193/ShonenX"
