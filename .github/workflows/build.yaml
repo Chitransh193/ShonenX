@@ -232,7 +232,7 @@ jobs:
           fi
 
       - name: Build APKs
-        run: flutter build apk --release --split-per-abi --dart-define-from-file=keys.json
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols/android --dart-define-from-file=keys.json
 
       - name: Verify Android native helper packaging and API 26 compatibility
         shell: bash
@@ -410,7 +410,7 @@ jobs:
           fi
 
       - name: Build Linux app release bundle
-        run: flutter build linux --release --dart-define-from-file=keys.json -v
+        run: flutter build linux --release --obfuscate --split-debug-info=build/symbols/linux --dart-define-from-file=keys.json -v
 
       - name: Create Linux Portable Zip
         shell: bash
@@ -556,7 +556,7 @@ jobs:
           fi
 
       - name: Build Linux app
-        run: flutter build linux --release --dart-define-from-file=keys.json -v
+        run: flutter build linux --release --obfuscate --split-debug-info=build/symbols/linux --dart-define-from-file=keys.json -v
 
       - name: Rebuild bundled Isar and libmpv for Ubuntu 22.04
         run: |
@@ -811,9 +811,9 @@ jobs:
       - name: Build Windows app
         shell: bash
         run: |
-          flutter build windows --release --dart-define-from-file=keys.json || {
+          flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows --dart-define-from-file=keys.json || {
             echo "First build failed (likely due to media_kit libmpv download race condition). Retrying..."
-            flutter build windows --release --dart-define-from-file=keys.json
+            flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows --dart-define-from-file=keys.json
           }
 
       - name: Dump native asset hook errors on failure
@@ -961,7 +961,7 @@ jobs:
           fi
 
       - name: Build macOS app
-        run: flutter build macos --release --dart-define-from-file=keys.json
+        run: flutter build macos --release --obfuscate --split-debug-info=build/symbols/macos --dart-define-from-file=keys.json
 
       - name: Package macOS App
         run: |
@@ -1075,7 +1075,7 @@ jobs:
           fi
 
       - name: Build iOS App (No Codesign)
-        run: flutter build ios --release --no-codesign --dart-define-from-file=keys.json
+        run: flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/symbols/ios --dart-define-from-file=keys.json
 
       - name: Package Unsigned IPA
         run: |
