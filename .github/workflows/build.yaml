@@ -231,6 +231,25 @@ jobs:
             flutter pub get
           fi
 
+      - name: Fetch Discord Social SDK AAR (optional)
+        env:
+          GH_TOKEN: ${{ secrets.DISCORD_SDK_PAT }}
+          DISCORD_SDK_REPO: ${{ vars.DISCORD_SDK_REPO || 'roshancodespace/shonenx-discord-sdk' }}
+          DISCORD_SDK_TAG: ${{ vars.DISCORD_SDK_TAG || 'latest' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "DISCORD_SDK_PAT not set; building without bundled Discord Social SDK."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/discord-sdk"
+          if [ "$DISCORD_SDK_TAG" = "latest" ]; then
+            gh release download --repo "$DISCORD_SDK_REPO" --pattern "discord_partner_sdk.aar" --dir "$RUNNER_TEMP/discord-sdk" --clobber
+          else
+            gh release download "$DISCORD_SDK_TAG" --repo "$DISCORD_SDK_REPO" --pattern "discord_partner_sdk.aar" --dir "$RUNNER_TEMP/discord-sdk" --clobber
+          fi
+          echo "DISCORD_SOCIAL_SDK_AAR=$RUNNER_TEMP/discord-sdk/discord_partner_sdk.aar" >> "$GITHUB_ENV"
+
       - name: Build APKs
         run: flutter build apk --release --split-per-abi --dart-define-from-file=keys.json
 
@@ -263,6 +282,11 @@ jobs:
 
             if [ -f "$abi_dir/lib/${abi}/libmpv.so" ]; then
               echo "::error::$apk unexpectedly bundles libmpv.so (should be downloadable)"
+              exit 1
+            fi
+
+            if [ -n "${DISCORD_SOCIAL_SDK_AAR:-}" ] && [ ! -f "$abi_dir/lib/${abi}/libdiscord_partner_sdk.so" ]; then
+              echo "::error::$apk is missing lib/${abi}/libdiscord_partner_sdk.so despite DISCORD_SOCIAL_SDK_AAR being set"
               exit 1
             fi
 
